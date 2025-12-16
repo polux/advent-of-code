@@ -84,7 +84,7 @@ type Input = (Vector Piece, [Problem])
 type Output = Input
 
 main :: IO ()
-main = readFile "input" >>= print . solveSimple . parse
+main = readFile "example" >>= solvePb . parse
 
 solveSimple :: Input -> Int
 solveSimple (defs, pbs) = sum [solvePbSimple pb | pb <- pbs]
@@ -144,10 +144,23 @@ piecesConstraints :: Board -> [Piece] -> SBool
 piecesConstraints board ps =
   sAnd [pieceConstraints board p pid | (p, pid) <- zip ps [1 ..]]
 
-problemConstraints :: Vector Piece -> (V2 Int, [Int]) -> Symbolic SBool
+numCellsConstraints :: Vector Piece -> Board -> [Int] -> SBool
+numCellsConstraints defs board freqs =
+  sum
+    [ ite (board UA.! V2 x y .== 0) (0 :: SInteger) 1
+    | x <- [0 .. w - 1]
+    , y <- [0 .. h - 1]
+    ]
+    .== fromIntegral numCells
+ where
+  (V2 w h) = arraySize board
+  counts = [length [() | '#' <- UA.elems def] | def <- toList defs]
+  numCells = sum (zipWith (*) counts freqs)
+
+problemConstraints :: Vector Piece -> Problem -> Symbolic SBool
 problemConstraints defs (boardDims@(V2 w h), freqs) = do
   board <- sboard
-  pure (piecesConstraints board ps)
+  pure (piecesConstraints board ps .&& numCellsConstraints defs board freqs)
  where
   ps = concat (zipWith expand [0 ..] freqs)
   expand i c = replicate c (defs V.! i)
@@ -155,13 +168,10 @@ problemConstraints defs (boardDims@(V2 w h), freqs) = do
   srow y = sequence [free ("v_" <> show x <> "_" <> show y) | x <- [0 .. w - 1]]
 
 extractColor :: Problem -> SatResult -> (Int -> Int -> Int)
-extractColor (_, freqs) satRes =
-  \x y ->
-    case getModelValue @_ @Word8 ("v_" <> show x <> "_" <> show y) satRes of
-      Just (fromIntegral -> n) | n < numPieces -> n
-      _ -> 0
- where
-  numPieces = sum freqs
+extractColor (_, freqs) satRes x y =
+  case getModelValue @_ @Word8 ("v_" <> show x <> "_" <> show y) satRes of
+    Just (fromIntegral -> n) -> n
+    _ -> 0
 
 -- solve :: Input -> Output
 solvePb (defs, pbs) = forM_ pbs $ \pb -> do
