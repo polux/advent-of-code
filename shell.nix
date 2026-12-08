@@ -59,6 +59,7 @@ stdenv.mkDerivation {
     zlib
     lazygit
     aocd_python_env
+    octave
   ];
   LD_LIBRARY_PATH = with pkgs; "${freeglut}/lib";
 }
